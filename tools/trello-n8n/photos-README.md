@@ -14,8 +14,14 @@ Questo worker copia nel database le sole fotografie richieste dal programma per 
    ```
 
    I valori reali vanno inseriti dall'utente direttamente nella schermata della credenziale n8n. Non inserirli nel workflow, nei parametri dei nodi, nelle tabelle o in chat. La credenziale Trello API standard di n8n usa parametri nella query e non è adatta al download privato degli allegati.
-5. Nel programma richiedere le fotografie per una scheda associata manualmente. Eseguire una prova del worker e verificare `Status = completed`, contenuto delle foto e generazione del PDF.
-6. Pubblicare il workflow. La pianificazione controlla la coda ogni minuto e prende una richiesta alla volta. Il primo caricamento può richiedere il minuto successivo e il tempo necessario a scaricare le fotografie.
+5. Nel programma aggiornato, in **Impostazioni → PDF e archiviazione → Scheda lavoro**, configurare **Servizio fotografie sul NAS (n8n)** con l'URL di produzione. Per l'ufficio il valore predefinito è `http://edilpaint-nas.tailac717e.ts.net:5678/webhook/edilpaint-trello-photos`. Non usare l'URL di test o `localhost` su altre postazioni.
+6. Non salvare payload delle esecuzioni riuscite, fallite e manuali; usare `Europe/Rome` come timezone. Pubblicare il workflow e richiedere le fotografie dal programma per una scheda già associata manualmente. Verificare `Status = completed`, contenuto delle foto e PDF.
+
+Il controllo della coda ogni minuto è stato rimosso. Durante la generazione della scheda lavoro, dopo aver salvato la richiesta, il programma invia un POST con soltanto ID scheda e ticket casuale `DispatchToken` di 256 bit. Il webhook risponde subito con HTTP 202; il nodo Code ammette soltanto richieste ben formate e in orario, e SQL può acquisire solo la richiesta pendente con quel ticket esatto e un preventivo non eliminato già associato. Il chiamante non può scegliere la modalità di recupero, creare associazioni o leggere dati dalla risposta HTTP. I redirect del POST non vengono seguiti; il ticket non viene serializzato nella cache locale né stampato.
+
+La fascia è **lunedì–venerdì, 07:00 incluse–18:00 escluse**, fuso `Europe/Rome`, con ora legale automatica. Le foto già complete rimangono stampabili anche fuori fascia. Le richieste per foto mancanti fuori orario vengono accodate senza chiamare n8n né avviare attese periodiche nel programma; il PDF incompleto non viene salvato. Un solo avvio alle 07:00 dei feriali riprende le richieste pendenti o interrotte: non c'è polling continuo del database. Anche l'avvio manuale passa dal controllo degli orari. Un trasferimento già iniziato prima della chiusura può terminare dopo le 18.
+
+Aggiornare il programma su tutte le postazioni che devono richiedere foto immediatamente: i vecchi client accodano ancora richieste compatibili, ma non inviano il nuovo POST e devono attendere il recupero del mattino o una nuova richiesta da un client aggiornato.
 
 Il primo GET autenticato usa esclusivamente `https://api.trello.com/1/cards/.../attachments/.../download/...` e non segue redirect. Se Trello restituisce direttamente il file, viene utilizzato. Se restituisce un collegamento firmato allo storage S3, il secondo GET non utilizza alcuna credenziale. I collegamenti firmati non vengono salvati nella cache fotografica.
 
@@ -29,7 +35,7 @@ La [guida ufficiale Trello](https://developer.atlassian.com/cloud/trello/guides/
 
 ## Formato e comportamento
 
-Il programma crea `TrelloPhotoRequests` con ID della scheda, `RequestedAtUtc` e `ExpectedAttachmentIdsJson`, un array JSON di ID allegati. Il worker legge i metadati da `TrelloCards.PayloadJson`; quindi la sincronizzazione ordinaria della scheda deve essere già completata.
+Il programma crea `TrelloPhotoRequests` con ID della scheda, `RequestedAtUtc`, `DispatchToken` e `ExpectedAttachmentIdsJson`, un array JSON di ID allegati. Lo schema aggiunge il ticket in modo idempotente, conservando righe e immagini esistenti. Il worker legge i metadati da `TrelloCards.PayloadJson`; quindi la sincronizzazione ordinaria della scheda deve essere già completata.
 
 Sono supportati caricamenti Trello JPEG, PNG, WebP, GIF e BMP. File PDF, SVG, HEIC, video e collegamenti esterni non sono fotografie incorporabili da questo worker. Il nome canonico del download proviene da `fileName` o dal percorso dell'allegato; il nome rinominabile in Trello non viene usato per costruire il download. Ogni file deve corrispondere alla dimensione dichiarata e al formato raster riconosciuto.
 

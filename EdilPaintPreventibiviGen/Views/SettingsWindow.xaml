@@ -1370,6 +1370,10 @@
                                                 <ComboBox x:Name="CmbWorkSheetPhotosPerPage"/>
                                                 <TextBlock Text="Scegli una fotografia grande oppure due fotografie su ogni pagina della scheda lavoro."
                                                            Style="{StaticResource HintStyle}"/>
+                                                <TextBlock Text="Servizio fotografie sul NAS (n8n)" Style="{StaticResource LabelStyle}" Margin="0,12,0,6"/>
+                                                <TextBox x:Name="TxtTrelloPhotoWebhookUrl"/>
+                                                <TextBlock Text="Indirizzo usato per richiedere le foto mancanti. Il servizio lavora dal lunedì al venerdì, dalle 07:00 alle 18:00; le fotografie già scaricate restano disponibili."
+                                                           Style="{StaticResource HintStyle}"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>

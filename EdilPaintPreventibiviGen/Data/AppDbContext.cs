@@ -52,6 +52,7 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
             entity.Property(x => x.Error).IsRequired();
             entity.Property(x => x.ExpectedAttachmentIdsJson).IsRequired();
+            entity.Property(x => x.DispatchToken).HasMaxLength(64).IsRequired();
             entity.HasIndex(x => new { x.Status, x.RequestedAtUtc });
         });
 

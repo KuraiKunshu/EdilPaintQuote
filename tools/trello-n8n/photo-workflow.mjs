@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from './photo-core.mjs';
+import { isBusinessTime, photoDispatchInput, PHOTO_RECOVERY_CRON } from './business-hours.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const shared = `const MAX_PHOTO_BYTES = ${core.MAX_PHOTO_BYTES};\nconst MAX_PHOTOS_PER_REQUEST = ${core.MAX_PHOTOS_PER_REQUEST};\nconst MAX_REQUEST_BYTES = ${core.MAX_REQUEST_BYTES};\n` +
-  ['photoError', 'preparePhotoRequest', 'classifyPhotoResponse', 'imageMime', 'encodePhoto'].map(name => core[name].toString()).join('\n');
+  ['photoError', 'preparePhotoRequest', 'classifyPhotoResponse', 'imageMime', 'encodePhoto'].map(name => core[name].toString()).join('\n') +
+  '\n' + isBusinessTime.toString() + '\n' + photoDispatchInput.toString();
 const makeNode = (name, type, typeVersion, position, parameters, extra = {}) => ({
   id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, type: 'n8n-nodes-base.' + type, typeVersion, position, parameters, ...extra,
 });
@@ -36,9 +38,18 @@ return result;`;
 
 const nodes = [
   makeNode('Avvio manuale', 'manualTrigger', 1, [0, 0], {}),
-  makeNode('Ogni minuto', 'scheduleTrigger', 1.2, [0, 160], { rule: { interval: [{ field: 'minutes', minutesInterval: 1 }] } }),
+  makeNode('Richiesta dal programma', 'webhook', 2.1, [0, -160], {
+    httpMethod: 'POST', path: 'edilpaint-trello-photos', responseMode: 'onReceived',
+    options: { responseCode: { values: { responseCode: 'customCode', customCode: 202 } } },
+  }, { webhookId: 'edilpaint-trello-photos' }),
+  code('Valida richiesta e orario', [240, -160], 'return $input.all().flatMap(item => photoDispatchInput(item.json.body));'),
+  makeNode('Ripresa alle 07 nei feriali', 'scheduleTrigger', 1.2, [0, 160], {
+    rule: { interval: [{ field: 'cronExpression', expression: PHOTO_RECOVERY_CRON }] },
+  }),
+  code('Ripresa in orario lavorativo', [240, 160], 'return isBusinessTime() ? [{ json: { mode: "recovery" } }] : [];'),
   makeNode('Prendi una richiesta', 'postgres', 2.5, [240, 80], {
-    operation: 'executeQuery', query: fs.readFileSync(path.join(directory, 'photo-claim.sql'), 'utf8'), options: {},
+    operation: 'executeQuery', query: fs.readFileSync(path.join(directory, 'photo-claim.sql'), 'utf8'),
+    options: { queryReplacement: '={{ [JSON.stringify($json)] }}' },
   }, { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 }),
   code('Prepara fotografie richieste', [480, 80], `
 return $input.all().flatMap((item,index) => preparePhotoRequest(item.json).map(photo => ({ json: photo, pairedItem: { item: index } })));`),
@@ -61,7 +72,7 @@ return $input.all().map((item,index) => ({ json: classifyPhotoResponse($('Ci son
     options: { queryReplacement: '={{ [JSON.stringify($json)] }}', queryBatching: 'transaction' },
   }, { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 }),
   makeNode('Istruzioni fotografie', 'stickyNote', 1, [240, -560], {
-    content: '## Fotografie della scheda lavoro\nUna richiesta nasce solo dalla scheda Trello scelta manualmente nel preventivo.\n\n1. Applicare photos-schema.sql.\n2. Scegliere Postgres nei due nodi database.\n3. Nel solo nodo Scarica da Trello con autorizzazione scegliere la credenziale Header Auth per Trello.\n4. Nome header: Authorization. Valore OAuth con API key e token Trello, inseriti direttamente nella credenziale n8n. Nessun segreto nel workflow.\n5. Eseguire la prova con una richiesta reale, poi pubblicare.\n\nIl download autenticato non segue redirect: la fotografia eventualmente firmata viene scaricata senza credenziali.\nNon modifica Trello, clienti, preventivi o associazioni. Non scarica tutto l’archivio.\nLe richieste incomplete falliscono: nessuna stampa con foto mancanti viene dichiarata completa.',
+    content: '## Fotografie su richiesta — nessun controllo ogni minuto\nIl programma salva una richiesta solo per una scheda già associata manualmente e chiama il webhook con il relativo ticket. SQL accetta soltanto il ticket esatto di quella richiesta.\n\n1. Applicare photos-schema.sql (aggiunge DispatchToken).\n2. Scegliere Postgres nei due nodi database e Header Auth Trello nel solo download autenticato.\n3. Impostare il webhook di produzione nel programma aggiornato.\n4. Non salvare esecuzioni riuscite, fallite o manuali.\n\nLunedì–venerdì 07:00–18:00, Europe/Rome. Le richieste fuori orario rimangono nel database; alle 07 dei feriali viene ripresa la coda. Nessun polling continuo.\nNon modifica associazioni, clienti o preventivi. Redirect scaricati senza credenziali. Nessun PDF incompleto.',
     width: 780, height: 470,
   }),
 ];
@@ -71,7 +82,9 @@ const connect = (from, to, output = 0) => {
   connections[from].main[output].push({ node: to, type: 'main', index: 0 });
 };
 for (const [from, to] of [
-  ['Avvio manuale', 'Prendi una richiesta'], ['Ogni minuto', 'Prendi una richiesta'],
+  ['Avvio manuale', 'Ripresa in orario lavorativo'],
+  ['Richiesta dal programma', 'Valida richiesta e orario'], ['Valida richiesta e orario', 'Prendi una richiesta'],
+  ['Ripresa alle 07 nei feriali', 'Ripresa in orario lavorativo'], ['Ripresa in orario lavorativo', 'Prendi una richiesta'],
   ['Prendi una richiesta', 'Prepara fotografie richieste'], ['Prepara fotografie richieste', 'Ci sono fotografie'],
   ['Ci sono fotografie', 'Scarica da Trello con autorizzazione'], ['Scarica da Trello con autorizzazione', 'Controlla risposta Trello'],
   ['Controlla risposta Trello', 'Serve download firmato'], ['Serve download firmato', 'Scarica fotografia senza credenziali'],

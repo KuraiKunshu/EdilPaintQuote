@@ -19,3 +19,4 @@ CREATE TABLE IF NOT EXISTS public."TrelloPhotoRequests" (
     "ExpectedAttachmentIdsJson" text NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS "IX_TrelloPhotoRequests_Status" ON public."TrelloPhotoRequests" ("Status");
+ALTER TABLE public."TrelloPhotoRequests" ADD COLUMN IF NOT EXISTS "DispatchToken" varchar(64) NOT NULL DEFAULT '';

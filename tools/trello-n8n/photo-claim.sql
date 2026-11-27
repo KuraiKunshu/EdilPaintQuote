@@ -1,12 +1,17 @@
--- A worker claims one request. The program creates requests only after manual association.
-WITH candidate AS (
-    SELECT "CardId"
-    FROM public."TrelloPhotoRequests"
-    WHERE "Status" = 'pending'
-       OR ("Status" = 'processing' AND ("StartedAtUtc" IS NULL OR "StartedAtUtc" < now() - interval '15 minutes'))
-    ORDER BY "RequestedAtUtc"
-    FOR UPDATE SKIP LOCKED
-    LIMIT 1
+-- A webhook can claim only its existing request with its exact unpredictable ticket.
+-- The internal 07:00 recovery processes queued jobs, never unsolicited cards.
+WITH input AS (SELECT $1::jsonb AS data), candidate AS (
+    SELECT request."CardId"
+    FROM public."TrelloPhotoRequests" AS request CROSS JOIN input
+    WHERE (request."Status" = 'pending'
+       OR (request."Status" = 'processing' AND (request."StartedAtUtc" IS NULL OR request."StartedAtUtc" < now() - interval '15 minutes')))
+      AND (data->>'mode' = 'recovery' OR
+          (data->>'mode' = 'dispatch' AND request."CardId" = data->>'cardId'
+           AND request."DispatchToken" = data->>'dispatchToken' AND length(request."DispatchToken") = 64))
+      AND EXISTS (SELECT 1 FROM public."Quotes" AS quote
+                  WHERE quote."TrelloCardId" = request."CardId" AND NOT quote."IsDeleted")
+    ORDER BY request."RequestedAtUtc"
+    FOR UPDATE OF request SKIP LOCKED
 )
 UPDATE public."TrelloPhotoRequests" AS request
 SET "Status" = 'processing', "StartedAtUtc" = now(), "CompletedAtUtc" = NULL, "Error" = ''

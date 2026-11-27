@@ -25,6 +25,7 @@ public sealed class TrelloPhotoRequest
     public string Status { get; set; } = "pending";
     public string Error { get; set; } = string.Empty;
     public string ExpectedAttachmentIdsJson { get; set; } = "[]";
+    public string DispatchToken { get; set; } = string.Empty;
 }
 
 public sealed class TrelloPhotoBatch
@@ -37,6 +38,10 @@ public sealed class TrelloPhotoBatch
     public DateTime? CompletedAtUtc { get; set; }
     public string ExpectedAttachmentIdsJson { get; set; } = "[]";
     public IReadOnlyList<TrelloPhoto> Photos { get; set; } = [];
+
+    // This ticket may wake only this already-authorized database request. Never cache or print it.
+    [JsonIgnore]
+    public string DispatchToken { get; set; } = string.Empty;
 
     [JsonIgnore]
     public bool IsOfflineSnapshot { get; set; }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from './sync-core.mjs';
+import { isBusinessTime, SYNC_CRON } from './business-hours.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const functions = ['canonical', 'asArray', 'iso', 'withoutSync', 'validatePages', 'prepareCard', 'finishCard'];
@@ -33,14 +34,14 @@ const http = (name, position, url, query, options) => node(name, 'n8n-nodes-base
 
 const nodes = [
   node('Avvio manuale', 'n8n-nodes-base.manualTrigger', 1, [0, 0], {}),
-  node('Ogni 15 minuti', 'n8n-nodes-base.scheduleTrigger', 1.2, [0, 200], { rule: { interval: [{ field: 'minutes', minutesInterval: 15 }] } }),
+  node('Ogni 15 minuti', 'n8n-nodes-base.scheduleTrigger', 1.2, [0, 200], { rule: { interval: [{ field: 'cronExpression', expression: SYNC_CRON }] } }),
   node('Configurazione', 'n8n-nodes-base.code', 2, [240, 100], {
     mode: 'runOnceForAllItems',
-    jsCode: "// Aggiungere qui soltanto gli ID delle bacheche da leggere. Nessuna associazione.\nconst boardIds = ['68eb83dcac50df446b956713']; // Sopralluoghi\nconst forceCommentsRefresh = false; // true solo per una rilettura straordinaria\nif (!boardIds.length || boardIds.some(id => !/^[a-f0-9]{24}$/.test(id))) throw new Error('Configurare ID completi delle bacheche Trello.');\nreturn [{ json: { boardIds: [...new Set(boardIds)], syncStartedAtUtc: new Date().toISOString(), forceCommentsRefresh } }];",
+    jsCode: isBusinessTime.toString() + "\nif (!isBusinessTime()) return [];\n// Aggiungere qui soltanto gli ID delle bacheche da leggere. Nessuna associazione.\nconst boardIds = ['68eb83dcac50df446b956713']; // Sopralluoghi\nconst forceCommentsRefresh = false; // true solo per una rilettura straordinaria\nif (!boardIds.length || boardIds.some(id => !/^[a-f0-9]{24}$/.test(id))) throw new Error('Configurare ID completi delle bacheche Trello.');\nreturn [{ json: { boardIds: [...new Set(boardIds)], syncStartedAtUtc: new Date().toISOString(), forceCommentsRefresh } }];",
   }),
   node('Leggi copia esistente', 'n8n-nodes-base.postgres', 2.5, [480, 100], {
     operation: 'executeQuery',
-    query: 'SELECT COALESCE(json_agg(json_build_object(\'Id\', "Id", \'PayloadJson\', "PayloadJson")), \'[]\'::json) AS existing FROM public."TrelloCards" WHERE "BoardId" IN (SELECT jsonb_array_elements_text($1::jsonb));',
+    query: 'SELECT COALESCE(json_agg(to_jsonb(card)), \'[]\'::json) AS existing FROM public."TrelloCards" AS card WHERE "BoardId" IN (SELECT jsonb_array_elements_text($1::jsonb));',
     options: { queryReplacement: '={{ [JSON.stringify($("Configurazione").first().json.boardIds)] }}' },
   }, { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 }),
   node('Bacheche da leggere', 'n8n-nodes-base.code', 2, [720, 100], {
@@ -85,8 +86,11 @@ for (const [index, item] of $input.all().entries()) {
   if (!groups.has(id)) groups.set(id, { prepared, pages: [] });
   groups.get(id).pages.push(asArray(item.json.body, 'Commenti scheda'));
 }
-return [...groups.values()].map(({ prepared, pages }) => ({ json: finishCard(prepared, validatePages(pages, 'Commenti scheda ' + prepared.sourcePayload.id)) }));`),
-  code('Schede con commenti conservati', [1920, 240], 'return $input.all().map(item => ({ json: finishCard(item.json) }));'),
+return [...groups.values()].flatMap(({ prepared, pages }) => {
+  const record = finishCard(prepared, validatePages(pages, 'Commenti scheda ' + prepared.sourcePayload.id));
+  return record ? [{ json: record }] : [];
+});`),
+  code('Schede con commenti conservati', [1920, 240], 'return $input.all().flatMap((item, index) => { const record = finishCard(item.json); return record ? [{ json: record, pairedItem: { item: index } }] : []; });'),
   node('Aggiorna solo archivio Trello', 'n8n-nodes-base.postgres', 2.5, [2400, 100], {
     operation: 'executeQuery', query: fs.readFileSync(path.join(directory, 'upsert.sql'), 'utf8'),
     options: { queryReplacement: '={{ [JSON.stringify($json)] }}', queryBatching: 'transaction' },

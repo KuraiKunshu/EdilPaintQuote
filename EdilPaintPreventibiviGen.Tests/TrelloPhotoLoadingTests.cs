@@ -254,7 +254,7 @@ public sealed class TrelloPhotoLoadingTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            TrelloWorkSheetService.LoadPhotosAsync(data, Card(), ["image-a", "image-b"], cancellation.Token));
+            TrelloWorkSheetService.LoadPhotosAsync(data, Card(), ["image-a", "image-b"], cancellation.Token, new AcceptedDispatcher()));
 
         Assert.Single(fake.Requests);
     }
@@ -278,6 +278,40 @@ public sealed class TrelloPhotoLoadingTests
         Id = CardId,
         PayloadJson = JsonSerializer.Serialize(new { attachments = attachments ?? [] })
     };
+
+    private sealed class AcceptedDispatcher : ITrelloPhotoDispatcher
+    {
+        public int Calls { get; private set; }
+        public Task<bool> DispatchAsync(TrelloPhotoBatch request, CancellationToken token) { Calls++; return Task.FromResult(true); }
+    }
+
+    [Fact]
+    public async Task MissingPhotosWakeTheWorkerOnceForTheQueuedRequest()
+    {
+        var data = Fake(out var fake, new TrelloPhotoBatch { CardId = CardId },
+            new TrelloPhotoBatch { CardId = CardId, Status = "pending" }, CompleteBatch("image-a"));
+        var dispatcher = new AcceptedDispatcher();
+        Assert.Single(await TrelloWorkSheetService.LoadPhotosAsync(data, Card(), ["image-a"], default, dispatcher));
+        Assert.Single(fake.Requests);
+        Assert.Equal(1, dispatcher.Calls);
+    }
+
+    [Fact]
+    public async Task DeferredRequestsDoNotPollTheDatabaseOrReturnAnIncompletePdf()
+    {
+        var data = Fake(out var fake, new TrelloPhotoBatch { CardId = CardId },
+            new TrelloPhotoBatch { CardId = CardId, Status = "pending" });
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TrelloWorkSheetService.LoadPhotosAsync(data, Card(), ["image-a"], default, new DeferredDispatcher()));
+        Assert.Contains("prossimo orario lavorativo", error.Message);
+        Assert.Single(fake.Requests);
+        Assert.Equal(2, fake.Calls.Count(call => call == nameof(IDataService.GetTrelloPhotosAsync)));
+    }
+
+    private sealed class DeferredDispatcher : ITrelloPhotoDispatcher
+    {
+        public Task<bool> DispatchAsync(TrelloPhotoBatch request, CancellationToken token) => Task.FromResult(false);
+    }
 
     private static object Attachment(string id, string mimeType, string fileName, bool isUpload = true, long bytes = 128) =>
         new { id, mimeType, fileName, isUpload, bytes, url = "https://outside.example.test/do-not-download-directly" };

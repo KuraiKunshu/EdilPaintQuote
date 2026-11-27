@@ -45,7 +45,7 @@ test('unchanged card reuses complete comments, changed card and daily refresh re
   const later = { ...config, syncStartedAtUtc: '2026-11-02T10:15:00.000Z' };
   const unchanged = prepareCard(withComments, board, saved, later);
   assert.equal(unchanged.needsComments, false);
-  assert.equal(JSON.parse(finishCard(unchanged).PayloadJson).actions.length, 1);
+  assert.equal(finishCard(unchanged), null);
   assert.equal(prepareCard({ ...withComments, desc: 'Nuovo rilievo' }, board, saved, later).needsComments, true);
   assert.equal(prepareCard(withComments, board, saved, { ...later, syncStartedAtUtc: '2026-11-03T10:15:00.000Z' }).needsComments, true);
   assert.equal(prepareCard(withComments, board, saved, { ...later, forceCommentsRefresh: true }).needsComments, true);
@@ -130,4 +130,25 @@ test('generated card Code node preserves pairing across two boards and multiple 
 
 test('canonical source comparison ignores JSON object key order', () => {
   assert.equal(canonical({ b: 1, a: { y: 2, x: 3 } }), canonical({ a: { x: 3, y: 2 }, b: 1 }));
+});
+
+test('identical cards with no comments produce no rewrite on the next run', () => {
+  const saved = finishCard(prepareCard(card, board, null, config));
+  const later = { ...config, syncStartedAtUtc: '2026-11-02T11:00:00Z' };
+  assert.equal(finishCard(prepareCard(card, board, saved, later)), null);
+  assert.ok(finishCard(prepareCard(card, board, { ...saved, IsDeleted: true }, later)));
+  assert.ok(finishCard(prepareCard(card, board, { ...saved, Name: 'Colonna danneggiata' }, later)));
+  assert.ok(finishCard(prepareCard({ ...card, due: '2026-11-04T09:00:00Z' }, board, saved, later)));
+});
+
+test('unchanged-card Code node suppresses SQL inputs and retains pairing for changed cards', () => {
+  const saved = finishCard(prepareCard(card, board, null, config));
+  const later = { ...config, syncStartedAtUtc: '2026-11-02T11:00:00Z' };
+  const output = vm.runInNewContext('(function(){' + byName('Schede con commenti conservati').parameters.jsCode + '\n})()', {
+    $input: { all: () => [prepareCard(card, board, saved, later),
+      prepareCard({ ...card, name: 'Modificata' }, board, saved, later)].map(json => ({ json })) },
+  });
+  assert.equal(output.length, 1);
+  assert.equal(output[0].json.Name, 'Modificata');
+  assert.equal(output[0].pairedItem.item, 1);
 });

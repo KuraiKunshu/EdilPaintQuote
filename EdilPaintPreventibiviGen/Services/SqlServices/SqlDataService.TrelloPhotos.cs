@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Cryptography;
 using EdilPaintPreventibiviGen.Data;
 using EdilPaintPreventibiviGen.Models;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,8 @@ public partial class SqlDataService
             RequestedAtUtc = request.RequestedAtUtc,
             StartedAtUtc = request.StartedAtUtc,
             CompletedAtUtc = request.CompletedAtUtc,
-            ExpectedAttachmentIdsJson = request.ExpectedAttachmentIdsJson
+            ExpectedAttachmentIdsJson = request.ExpectedAttachmentIdsJson,
+            DispatchToken = request.DispatchToken
         };
         string[] expectedIds = batch.GetExpectedAttachmentIds();
         batch.Photos = expectedIds.Length == 0 ? [] : await db.TrelloPhotos.AsNoTracking()
@@ -38,6 +40,7 @@ public partial class SqlDataService
         string idsJson = SerializeTrelloPhotoIds(expectedAttachmentIds);
         bool empty = expectedAttachmentIds.Count == 0;
         DateTime now = DateTime.UtcNow;
+        string dispatchToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         string nextStatus = empty ? "completed" : "pending";
         DateTime? completedAt = empty ? now : null;
         await using var db = AppDbContextFactory.Create();
@@ -49,14 +52,16 @@ public partial class SqlDataService
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "TrelloPhotoRequests" AS saved
-                    ("CardId", "RequestedAtUtc", "StartedAtUtc", "CompletedAtUtc", "Status", "Error", "ExpectedAttachmentIdsJson")
-                SELECT {cardId}, {now}, NULL, CAST({completedAt} AS timestamptz), {nextStatus}, '', {idsJson}
+                    ("CardId", "RequestedAtUtc", "StartedAtUtc", "CompletedAtUtc", "Status", "Error", "ExpectedAttachmentIdsJson", "DispatchToken")
+                SELECT {cardId}, {now}, NULL, CAST({completedAt} AS timestamptz), {nextStatus}, '', {idsJson}, {dispatchToken}
                 WHERE EXISTS (SELECT 1 FROM "Quotes" WHERE "TrelloCardId" = {cardId} AND "IsDeleted" = false)
                 ON CONFLICT ("CardId") DO UPDATE SET
                     "RequestedAtUtc" = EXCLUDED."RequestedAtUtc", "StartedAtUtc" = NULL,
                     "CompletedAtUtc" = EXCLUDED."CompletedAtUtc", "Status" = EXCLUDED."Status",
-                    "Error" = '', "ExpectedAttachmentIdsJson" = EXCLUDED."ExpectedAttachmentIdsJson"
+                    "Error" = '', "ExpectedAttachmentIdsJson" = EXCLUDED."ExpectedAttachmentIdsJson",
+                    "DispatchToken" = EXCLUDED."DispatchToken"
                 WHERE saved."ExpectedAttachmentIdsJson" <> EXCLUDED."ExpectedAttachmentIdsJson"
+                    OR saved."DispatchToken" = ''
                     OR saved."Status" NOT IN ('pending', 'processing', 'completed')
                     OR (saved."Status" = 'completed' AND EXISTS (
                         SELECT 1 FROM jsonb_array_elements_text(CAST({idsJson} AS jsonb)) AS expected(id)
@@ -73,6 +78,7 @@ public partial class SqlDataService
                     WHERE EXISTS (SELECT 1 FROM [dbo].[Quotes] WHERE [TrelloCardId] = {cardId} AND [IsDeleted] = 0)) AS incoming
                 ON saved.[CardId] = incoming.CardId
                 WHEN MATCHED AND (saved.[ExpectedAttachmentIdsJson] <> {idsJson}
+                    OR saved.[DispatchToken] = ''
                     OR saved.[Status] NOT IN ('pending', 'processing', 'completed')
                     OR (saved.[Status] = 'completed' AND EXISTS (
                         SELECT 1 FROM OPENJSON({idsJson}) AS expected
@@ -80,10 +86,11 @@ public partial class SqlDataService
                             WHERE photo.[CardId] = {cardId} AND photo.[AttachmentId] = expected.[value]
                             AND LTRIM(RTRIM(photo.[ContentBase64])) <> ''))))
                 THEN UPDATE SET [RequestedAtUtc] = {now}, [StartedAtUtc] = NULL,
-                    [CompletedAtUtc] = {completedAt}, [Status] = {nextStatus}, [Error] = '', [ExpectedAttachmentIdsJson] = {idsJson}
+                    [CompletedAtUtc] = {completedAt}, [Status] = {nextStatus}, [Error] = '', [ExpectedAttachmentIdsJson] = {idsJson},
+                    [DispatchToken] = {dispatchToken}
                 WHEN NOT MATCHED THEN INSERT
-                    ([CardId], [RequestedAtUtc], [StartedAtUtc], [CompletedAtUtc], [Status], [Error], [ExpectedAttachmentIdsJson])
-                    VALUES ({cardId}, {now}, NULL, {completedAt}, {nextStatus}, '', {idsJson});
+                    ([CardId], [RequestedAtUtc], [StartedAtUtc], [CompletedAtUtc], [Status], [Error], [ExpectedAttachmentIdsJson], [DispatchToken])
+                    VALUES ({cardId}, {now}, NULL, {completedAt}, {nextStatus}, '', {idsJson}, {dispatchToken});
                 """, cancellationToken).ConfigureAwait(false);
         }
         else throw new NotSupportedException("Il database configurato non supporta la richiesta delle fotografie Trello.");
@@ -122,6 +129,7 @@ public partial class SqlDataService
                 );
                 CREATE INDEX IF NOT EXISTS "IX_TrelloPhotoRequests_Status_RequestedAtUtc"
                     ON "TrelloPhotoRequests" ("Status", "RequestedAtUtc");
+                ALTER TABLE "TrelloPhotoRequests" ADD COLUMN IF NOT EXISTS "DispatchToken" varchar(64) NOT NULL DEFAULT '';
                 """, token).ConfigureAwait(false);
         else if (db.Database.IsSqlServer())
             await db.Database.ExecuteSqlRawAsync("""
@@ -146,6 +154,8 @@ public partial class SqlDataService
                     CREATE INDEX [IX_TrelloPhotoRequests_Status_RequestedAtUtc]
                         ON [dbo].[TrelloPhotoRequests] ([Status], [RequestedAtUtc]);
                 END;
+                IF COL_LENGTH(N'dbo.TrelloPhotoRequests', N'DispatchToken') IS NULL
+                    ALTER TABLE [dbo].[TrelloPhotoRequests] ADD [DispatchToken] nvarchar(64) NOT NULL DEFAULT '';
                 """, token).ConfigureAwait(false);
     }
 }

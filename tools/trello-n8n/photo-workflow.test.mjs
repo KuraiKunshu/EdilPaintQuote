@@ -149,7 +149,10 @@ test('workflow binds credentials only to Trello GET, never follows redirects or 
 test('SQL claims atomically and cannot close or overwrite a replacement request', () => {
   const claim = byName('Prendi una richiesta').parameters.query;
   const save = byName('Salva foto e stato richiesta').parameters.query;
-  assert.match(claim, /FOR UPDATE SKIP LOCKED/); assert.match(claim, /LIMIT 1/);
+  assert.match(claim, /FOR UPDATE OF request SKIP LOCKED/);
+  assert.match(claim, /request\."DispatchToken" = data->>'dispatchToken'/);
+  assert.match(claim, /quote\."TrelloCardId" = request\."CardId" AND NOT quote\."IsDeleted"/);
+  assert.match(claim, /\$1::jsonb/);
   assert.match(claim, /"StartedAtUtc" < now\(\) - interval '15 minutes'/);
   assert.match(claim, /"RequestedAtUtc"::text AS "RequestedAtUtc"/);
   assert.match(save, /\$1::jsonb/); assert.match(save, /FOR UPDATE OF request/);

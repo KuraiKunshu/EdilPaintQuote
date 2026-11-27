@@ -171,6 +171,7 @@ public partial class SettingsWindow : Window
         TxtPdfSignatureText.Text = template.SignatureText;
         ChkPdfShowTemplateName.IsChecked = template.ShowTemplateName;
         CmbWorkSheetPhotosPerPage.SelectedItem = App.AppSettings.WorkSheet.GetEffectivePhotosPerPage();
+        TxtTrelloPhotoWebhookUrl.Text = app.TrelloPhotoWebhookUrl;
         RefreshAutomaticUpdateStatus();
 
         if (database.RequiresCredentialReset)
@@ -520,6 +521,9 @@ public partial class SettingsWindow : Window
             template.SignatureText = TxtPdfSignatureText.Text.Trim();
             template.ShowTemplateName = ChkPdfShowTemplateName.IsChecked == true;
             App.AppSettings.WorkSheet.PhotosPerPage = CmbWorkSheetPhotosPerPage.SelectedItem is int perPage ? perPage : 1;
+            if (!string.IsNullOrWhiteSpace(TxtTrelloPhotoWebhookUrl.Text))
+                _ = TrelloPhotoDispatcher.ValidateWebhookUrl(TxtTrelloPhotoWebhookUrl.Text.Trim());
+            app.TrelloPhotoWebhookUrl = TxtTrelloPhotoWebhookUrl.Text.Trim();
             template.Normalize();
 
             App.AppSettings.Save();

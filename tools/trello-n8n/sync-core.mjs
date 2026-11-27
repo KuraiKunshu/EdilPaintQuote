@@ -77,9 +77,11 @@ export function prepareCard(card, board, existing, config) {
   return {
     sourcePayload: withoutSync(payload),
     cachedActions: zeroComments ? [] : (Array.isArray(previous?.actions) ? previous.actions : []),
-    commentsFetchedAtUtc: zeroComments ? config.syncStartedAtUtc : checkedAt,
+    commentsFetchedAtUtc: zeroComments ? (unchanged && Array.isArray(previous?.actions) &&
+      previous.actions.length === 0 && checkedAt ? checkedAt : config.syncStartedAtUtc) : checkedAt,
     needsComments: Boolean(needsComments),
     syncStartedAtUtc: config.syncStartedAtUtc,
+    existingMirror: existing ?? null,
   };
 }
 
@@ -98,7 +100,7 @@ export function finishCard(prepared, comments) {
   };
   const url = source.url || source.shortUrl || '';
   if (!/^https:\/\/trello\.com\/c\/[A-Za-z0-9]+(?:\/|$)/.test(url)) throw new Error('URL scheda Trello non valido.');
-  return {
+  const record = {
     Id: source.id,
     BoardId: source.idBoard,
     BoardName: source.board.name || '',
@@ -114,4 +116,12 @@ export function finishCard(prepared, comments) {
     SyncedAtUtc: iso(prepared.syncStartedAtUtc),
     PayloadJson: JSON.stringify(payload),
   };
+  const saved = prepared.existingMirror;
+  const keys = ['Id', 'BoardId', 'BoardName', 'ListId', 'ListName', 'Name', 'Description', 'Url', 'IsArchived', 'IsDeleted'];
+  if (saved && keys.every(key => saved[key] === record[key]) &&
+      iso(saved.DueUtc) === record.DueUtc && iso(saved.LastActivityUtc) === record.LastActivityUtc) {
+    try { if (canonical(JSON.parse(saved.PayloadJson)) === canonical(payload)) return null; }
+    catch { /* Repair malformed cache rather than suppressing its replacement. */ }
+  }
+  return record;
 }

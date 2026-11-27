@@ -151,13 +151,20 @@ public static class TrelloWorkSheetService
     }
 
     internal static async Task<IReadOnlyList<TrelloWorkSheetPhoto>> LoadPhotosAsync(
-        IDataService dataService, TrelloCard card, string[] expectedIds, CancellationToken token)
+        IDataService dataService, TrelloCard card, string[] expectedIds, CancellationToken token,
+        ITrelloPhotoDispatcher? dispatcher = null)
     {
         var batch = await dataService.GetTrelloPhotosAsync(card.Id, token);
         if (IsReady(batch, card.Id, expectedIds)) return DecodePhotos(batch, expectedIds);
         if (batch.IsOfflineSnapshot || card.IsOfflineSnapshot)
             throw new InvalidOperationException("Le fotografie complete del sopralluogo non sono disponibili su questo PC. Collega il database e riprova.");
         await dataService.RequestTrelloPhotosAsync(card.Id, expectedIds, token);
+        batch = await dataService.GetTrelloPhotosAsync(card.Id, token);
+        if (IsReady(batch, card.Id, expectedIds)) return DecodePhotos(batch, expectedIds);
+        if (batch.Status == "failed")
+            throw new InvalidOperationException("Impossibile caricare tutte le fotografie del sopralluogo. " + batch.Error);
+        if (!await (dispatcher ?? new TrelloPhotoDispatcher()).DispatchAsync(batch, token))
+            throw new InvalidOperationException("Le fotografie mancanti sono state richieste e verranno preparate nel prossimo orario lavorativo (lunedì–venerdì, 07:00–18:00). Riprova allora; nessun PDF incompleto è stato salvato.");
         var timer = Stopwatch.StartNew();
         while (timer.Elapsed < PhotoWaitTimeout)
         {

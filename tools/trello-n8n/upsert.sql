@@ -21,4 +21,11 @@ ON CONFLICT ("Id") DO UPDATE SET
 WHERE saved."SyncedAtUtc" <= EXCLUDED."SyncedAtUtc"
   AND COALESCE(saved."LastActivityUtc", '-infinity'::timestamptz)
       <= COALESCE(EXCLUDED."LastActivityUtc", '-infinity'::timestamptz)
+  AND ROW(saved."BoardId", saved."BoardName", saved."ListId", saved."ListName", saved."Name",
+          saved."Description", saved."Url", saved."IsArchived", saved."IsDeleted", saved."DueUtc",
+          saved."LastActivityUtc", saved."PayloadJson")
+      IS DISTINCT FROM
+      ROW(EXCLUDED."BoardId", EXCLUDED."BoardName", EXCLUDED."ListId", EXCLUDED."ListName", EXCLUDED."Name",
+          EXCLUDED."Description", EXCLUDED."Url", EXCLUDED."IsArchived", EXCLUDED."IsDeleted", EXCLUDED."DueUtc",
+          EXCLUDED."LastActivityUtc", EXCLUDED."PayloadJson")
 RETURNING "Id", "SyncedAtUtc";

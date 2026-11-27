@@ -293,6 +293,7 @@ public sealed class AppSettingsServiceModel
 	public bool SaveDraftOnlyOnPdfOrClose { get; set; }
 	public bool RestoreMissingPdfsOnStartup { get; set; }
 	public bool DatabaseCostSavingMode { get; set; } = true;
+	public string TrelloPhotoWebhookUrl { get; set; } = TrelloPhotoDispatcher.OfficeWebhookUrl;
 	public bool IsSilentStartup { get; set; } = true;
 	public bool UseVeluxLogin { get; set; }
 	public int NumberOfQuote { get; set; } = 100;
