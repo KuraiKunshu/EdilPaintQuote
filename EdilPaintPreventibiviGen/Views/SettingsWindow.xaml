@@ -931,6 +931,8 @@
                                                        TextWrapping="Wrap" Foreground="{StaticResource DangerRedBrush}"/>
                                             <TextBlock Style="{StaticResource HintStyle}"
                                                        Text="Blocchi completi: {ContactDetails}, {InterventionDetails}, {MaterialDetails}, {LaborDetails}, {Notes}, {InternalNotes}, {InterventionNotes}. I blocchi comprendono titoli e dati."/>
+                                            <TextBlock Style="{StaticResource HintStyle}"
+                                                       Text="Il blocco {MaterialDetails} include già le note dell’ordine. Se usi un elenco personalizzato, puoi aggiungerle dal menu con «Materiali · Note ordine»."/>
                                             <Expander Header="Campi facoltativi e formato degli elenchi" Margin="0,10,0,0" HorizontalContentAlignment="Stretch">
                                                 <StackPanel Margin="0,8,0,0">
                                                     <TextBlock Text="Dal menu puoi inserire nomi, recapiti, indirizzi separati, data, orari e note. Puoi scrivere liberamente il testo intorno ai campi."

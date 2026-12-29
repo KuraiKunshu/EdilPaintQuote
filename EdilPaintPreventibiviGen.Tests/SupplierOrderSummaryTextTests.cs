@@ -55,6 +55,85 @@ public sealed class SupplierOrderSummaryTextTests
     }
 
     [Fact]
+    public void OrderSummaryUsesTheCurrentMaterialNotesEvenWhenEditedOrClearedBeforeSaving()
+    {
+        var quote = new QuoteHistoryEntry
+        {
+            Materials = [new Item { Name = "Finestra", Quantity = 2 }],
+            MaterialOrderNotes = "Vecchia nota",
+            CustomerNotes = "Avvisare il cliente"
+        };
+        var order = new QuoteHistorySummary { MaterialOrderNotes = "  Manca il raccordo\nRitirare venerdì  " };
+
+        Assert.Equal("""
+            Cliente: Non indicato
+
+            Stato materiale: Da impostare
+            Materiali:
+            2 pz — Finestra
+
+            Note materiali:
+            Manca il raccordo
+            Ritirare venerdì
+
+            Note:
+            Avvisare il cliente
+            """.ReplaceLineEndings(), SupplierOrderSummaryText.Format(order, quote, []));
+
+        order.MaterialOrderNotes = "  ";
+        string cleared = SupplierOrderSummaryText.Format(order, quote, []);
+        Assert.DoesNotContain("Note materiali:", cleared);
+        Assert.DoesNotContain("Vecchia nota", cleared);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CalendarIncludesMaterialOrderNotesOnceWithOrWithoutMaterialRows(bool hasMaterials)
+    {
+        var entry = new WorkScheduleEntry { Notes = "Ingresso laterale" };
+        var quote = new QuoteHistoryEntry
+        {
+            CustomerName = "Impresa Rossi",
+            Materials = hasMaterials ? [new Item { Name = "Finestra" }] : [],
+            MaterialOrderNotes = "  Verificare {CustomerName}\nManca il raccordo  "
+        };
+        string expanded = SupplierOrderSummaryText.ExpandBlocks(WorkScheduleSettings.DefaultInterventionMessageTemplate);
+        string message = SupplierOrderSummaryText.Format(entry, quote, []);
+
+        Assert.Equal(message, SupplierOrderSummaryText.Format(entry, quote, [], expanded));
+        string materials = hasMaterials ? "1 pz — Finestra" : "Nessun materiale nel preventivo.";
+        Assert.EndsWith($$"""
+            Materiali:
+            {{materials}}
+
+            Note materiali:
+            Verificare {CustomerName}
+            Manca il raccordo
+
+            Note intervento:
+            Ingresso laterale
+            """.ReplaceLineEndings(), message);
+    }
+
+    [Fact]
+    public void CustomTemplateCanPlaceMaterialOrderNotesSeparatelyFromTheList()
+    {
+        var quote = new QuoteHistoryEntry
+        {
+            Materials = [new Item { Name = "Finestra" }],
+            MaterialOrderNotes = " Ritiro in sede "
+        };
+        const string template = "{#MaterialOrderNotes}Promemoria: {MaterialOrderNotes}\n{/MaterialOrderNotes}{Materials}";
+        var entry = new WorkScheduleEntry();
+        Assert.Equal("Promemoria: Ritiro in sede\n1 pz — Finestra".ReplaceLineEndings(),
+            SupplierOrderSummaryText.Format(entry, quote, [], template));
+
+        quote.MaterialOrderNotes = "  ";
+        Assert.Equal("1 pz — Finestra", SupplierOrderSummaryText.Format(entry, quote, [], template));
+    }
+
+    [Fact]
     public void UsesTheLegacyCustomerAddressAndPhoneWhenThereIsNoSiteAddress()
     {
         var order = new QuoteHistorySummary { CustomerName = "Impresa Rossi" };

@@ -17,7 +17,8 @@ internal static class SupplierOrderSummaryText
             "{#Address}{AddressLabel}: {Address}\n{/Address}{#Phone}Telefono cliente: {Phone}{/Phone}",
         ["InterventionDetails"] = "Intervento: {InterventionWeekday} {InterventionDateShort} · {StartTime}–{EndTime}\nSquadra: {Crew}",
         ["MaterialDetails"] = "Stato materiale: {MaterialStatus}\nMateriali:\n" + MaterialRowsTemplate +
-            "{#NoMaterials}Nessun materiale nel preventivo.{/NoMaterials}",
+            "{#NoMaterials}Nessun materiale nel preventivo.{/NoMaterials}" +
+            "{#MaterialOrderNotes}\n\nNote materiali:\n{MaterialOrderNotes}{/MaterialOrderNotes}",
         ["LaborDetails"] = "{#HasLabors}Lavorazioni:\n" + LaborRowsTemplate + "{/HasLabors}",
         ["Notes"] = "{#CustomerNotes}Note:\n{CustomerNotes}{/CustomerNotes}",
         ["InternalNotes"] = "{#InternalNotesText}Note interne:\n{InternalNotesText}{/InternalNotesText}",
@@ -53,6 +54,7 @@ internal static class SupplierOrderSummaryText
         new("Squadra · Una persona per riga", "{#CrewMembers}{FullName}\n{/CrewMembers}"),
         new("Materiali · Stato", "{MaterialStatus}"),
         new("Materiali · Righe modificabili", MaterialRowsTemplate),
+        new("Materiali · Note ordine", "{MaterialOrderNotes}"),
         new("Lavorazioni · Righe modificabili", LaborRowsTemplate.Replace("DescriptionIndented", "Description")),
         new("Preventivo · Numero", "{QuoteNumber}"),
         new("Note · Solo testo", "{CustomerNotes}"),
@@ -79,6 +81,7 @@ internal static class SupplierOrderSummaryText
             ReferenceName = intervention.ReferenceName,
             Status = quote.Status,
             MaterialStatus = quote.MaterialStatus,
+            MaterialOrderNotes = quote.MaterialOrderNotes,
             MaterialsOrderedByCustomer = quote.MaterialsOrderedByCustomer
         }, quote, customers);
         var culture = CultureInfo.GetCultureInfo("it-IT");
@@ -163,6 +166,10 @@ internal static class SupplierOrderSummaryText
         string materials = string.Join(Environment.NewLine, GetMaterials(quote)
             .Select(material => $"{material.QuantityDisplay} — {material.Name.Trim()}")
             .DefaultIfEmpty("Nessun materiale nel preventivo."));
+        string materialOrderNotes = order.MaterialOrderNotes?.Trim().ReplaceLineEndings() ?? "";
+        string materialDetails = $"Stato materiale: {status}{Environment.NewLine}Materiali:{Environment.NewLine}{materials}";
+        if (materialOrderNotes.Length > 0)
+            materialDetails += Environment.NewLine + Environment.NewLine + NotesBlock("Note materiali:", materialOrderNotes);
         string labors = string.Join(Environment.NewLine, quote.Labors
             .Where(labor => !string.IsNullOrWhiteSpace(labor.Name)).OrderBy(labor => labor.SortOrder)
             .Select(FormatLabor));
@@ -182,7 +189,8 @@ internal static class SupplierOrderSummaryText
             ["ContactDetails"] = string.Join(Environment.NewLine, lines),
             ["MaterialStatus"] = status,
             ["Materials"] = materials,
-            ["MaterialDetails"] = $"Stato materiale: {status}{Environment.NewLine}Materiali:{Environment.NewLine}{materials}",
+            ["MaterialOrderNotes"] = materialOrderNotes,
+            ["MaterialDetails"] = materialDetails,
             ["Labors"] = labors,
             ["LaborDetails"] = labors.Length > 0 ? $"Lavorazioni:{Environment.NewLine}{labors}" : "",
             ["CustomerNotes"] = quote.CustomerNotes?.Trim() ?? "",
@@ -225,6 +233,7 @@ internal static class SupplierOrderSummaryText
         QuoteNumber = "1234", CustomerName = "Impresa Rossi", ReferenceName = "Condominio Verdi",
         SiteName = "Via Roma 12, Brescia", MaterialStatus = "In magazzino",
         Materials = [new Item { Name = "Finestra", Quantity = 2 }],
+        MaterialOrderNotes = "Ritirare i raccordi dal fornitore",
         Labors = [new Item { Name = "Posa finestre", Quantity = 2, Description = "Rimozione esistente e sigillatura" }],
         CustomerNotes = "Avvisare prima dell’arrivo", Notes = "Verificare la consegna dei materiali"
     },
