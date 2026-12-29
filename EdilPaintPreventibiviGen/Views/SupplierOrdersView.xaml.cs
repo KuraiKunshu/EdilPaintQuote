@@ -88,9 +88,17 @@ public partial class SupplierOrdersView : UserControl, IDisposable
         CmbSortOrder.SelectedIndex = 0;
         SizeChanged += (_, _) =>
         {
-            double available = Math.Max(180, ActualWidth - 64);
-            int columns = Math.Max(1, (int)(available / 248));
-            CardWidth = available / columns - 12;
+            BtnSort.Visibility = ActualWidth < 860 ? Visibility.Visible : Visibility.Collapsed;
+            TxtSubtitle.Visibility = ActualWidth < 470 ? Visibility.Collapsed : Visibility.Visible;
+        };
+        TxtSearch.SizeChanged += (_, _) => SearchHint.Text = TxtSearch.ActualWidth < 254
+            ? "Cerca…" : "Cerca cliente, cantiere o ordine";
+        OrdersScroll.ScrollChanged += (_, e) =>
+        {
+            if (e.OriginalSource != OrdersScroll || e.ViewportWidthChange == 0) return;
+            double available = Math.Max(180, e.ViewportWidth);
+            int columns = Math.Max(1, (int)(available / 268));
+            CardWidth = Math.Floor(available / columns) - 10;
         };
         Loaded += async (_, _) =>
         {
@@ -135,10 +143,9 @@ public partial class SupplierOrdersView : UserControl, IDisposable
         {
             _isRefreshing = true;
             Cursor = Cursors.Wait;
-            TxtSubtitle.Text = "Caricamento...";
+            if (_loadedQuotes.Count == 0) TxtSubtitle.Text = "Caricamento…";
             TxtFooterStatus.Text = "Aggiornamento in corso...";
             EmptyPanel.Visibility = Visibility.Collapsed;
-            BtnSearch.IsEnabled = false;
             BtnRefresh.IsEnabled = false;
             CmbStatusFilter.IsEnabled = false;
             CmbSortOrder.IsEnabled = false;
@@ -180,7 +187,6 @@ public partial class SupplierOrdersView : UserControl, IDisposable
         {
             Cursor = null;
             _isRefreshing = false;
-            BtnSearch.IsEnabled = true;
             BtnRefresh.IsEnabled = true;
             CmbStatusFilter.IsEnabled = true;
             CmbSortOrder.IsEnabled = true;
@@ -416,11 +422,6 @@ public partial class SupplierOrdersView : UserControl, IDisposable
         try { details.ShowDialog(); }
         finally { _detailsOpen = false; }
         // History can change the quote status while the order detail is open.
-        await RefreshAsync(TxtSearch.Text?.Trim() ?? string.Empty);
-    }
-
-    private async void OnSearchClick(object sender, RoutedEventArgs e)
-    {
         await RefreshAsync(TxtSearch.Text?.Trim() ?? string.Empty);
     }
 
