@@ -7,90 +7,112 @@
         Background="{StaticResource ShellBackgroundBrush}"
         Icon="pack://application:,,,/Assets/Windowsicon/main.ico">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="Margin" Value="0,0,6,4"/>
-            <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="{StaticResource NeutralButtonBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource DefaultTextBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource ModalFieldBorderBrush}"/>
-        </Style>
-        <Style TargetType="RadioButton">
-            <Setter Property="Padding" Value="14,9"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="{StaticResource WhiteBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource DefaultTextBrush}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DarkNavyBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource WhiteBrush}"/>
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="Background" Value="{StaticResource PrimaryBlueBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource WhiteBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="MaterialOrderStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="WorkspaceAction" TargetType="Button" BasedOn="{StaticResource OrderButtonStyle}">
+                <Setter Property="Padding" Value="10,6"/>
+                <Setter Property="Margin" Value="0,0,6,4"/>
+                <Setter Property="Foreground" Value="{StaticResource DefaultTextBrush}"/>
+            </Style>
+            <Style TargetType="RadioButton" BasedOn="{StaticResource OrderButtonStyle}">
+                <Setter Property="Padding" Value="15,6"/>
+                <Setter Property="Margin" Value="0,0,4,0"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{StaticResource OrderCaptionBrush}"/>
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Background" Value="{StaticResource DarkNavyBrush}"/>
+                        <Setter Property="Foreground" Value="White"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
-    <Grid x:Name="WorkspaceRoot" Background="{StaticResource ShellBackgroundBrush}" SizeChanged="OnWorkspaceSizeChanged">
+    <Grid x:Name="WorkspaceRoot" Background="{StaticResource ShellBackgroundBrush}" SizeChanged="OnWorkspaceSizeChanged"
+          TextElement.Foreground="{StaticResource DefaultTextBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border Background="{StaticResource WhiteBrush}" Padding="18,12,18,8" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1">
-            <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="Lavori" FontSize="24" FontWeight="Bold" Margin="0,0,24,4" VerticalAlignment="Center"/>
-                <RadioButton x:Name="BtnCalendarTab" GroupName="Section" Content="Calendario" Checked="OnSectionChanged" IsChecked="True" Margin="0,0,6,4"/>
-                <RadioButton x:Name="BtnOrdersTab" GroupName="Section" Content="Ordini" Checked="OnSectionChanged" Margin="0,0,6,4"/>
-                <RadioButton x:Name="BtnHistoryTab" GroupName="Section" Content="Storico" Checked="OnSectionChanged" Margin="0,0,24,4"/>
-                <CheckBox x:Name="ChkSideBySide" Content="Vista affiancata" VerticalAlignment="Center" Margin="0,0,20,4"
-                          Checked="OnLayoutChanged" Unchecked="OnLayoutChanged" ToolTip="Mostra calendario e ordini insieme; trascina il divisore per regolare lo spazio"/>
-                <Button Content="Aggiorna" Click="OnRefreshClick"/>
-                <Button Content="Finestra ▾" Click="OnWindowMenuClick">
-                    <Button.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem x:Name="BtnDetachCalendar" Header="Separa calendario" Click="OnDetachCalendarClick"/>
-                            <MenuItem Header="Separa la sezione aperta" Click="OnDetachSectionClick"/>
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
-            </WrapPanel>
+        <Border Background="White" Padding="16,8" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <CheckBox x:Name="ChkSideBySide" Checked="OnLayoutChanged" Unchecked="OnLayoutChanged" Margin="0,0,10,0"
+                              ToolTip="Mostra il calendario accanto a ordini o storico. Trascina il divisore per regolare lo spazio."
+                              AutomationProperties.Name="Vista affiancata">
+                        <CheckBox.Style>
+                            <Style TargetType="CheckBox" BasedOn="{StaticResource OrderButtonStyle}">
+                                <Setter Property="Foreground" Value="{StaticResource OrderCaptionBrush}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter Property="Background" Value="#E5F0FF"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource OrderAccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource OrderAccentBrush}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </CheckBox.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M1,1 H19 V15 H1 Z M11,1 V15" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Vista affiancata" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <Button Style="{StaticResource OrderButtonStyle}" Click="OnRefreshClick" ToolTip="Aggiorna" AutomationProperties.Name="Aggiorna" Padding="9,5">
+                        <Path Data="M16,8 A7,7 0 1 0 15,13 M16,2 V8 H10" Stroke="{StaticResource OrderAccentBrush}"
+                              StrokeThickness="1.8" StrokeLineJoin="Round" Stretch="Uniform" Width="16" Height="16"/>
+                    </Button>
+                    <Button Content="Finestra ▾" Style="{StaticResource OrderButtonStyle}" Margin="6,0,0,0" Click="OnWindowMenuClick">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="BtnDetachCalendar" Header="Separa calendario" Click="OnDetachCalendarClick"/>
+                                <MenuItem Header="Separa la sezione aperta" Click="OnDetachSectionClick"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <Path Data="M1,6 H23 V21 H1 Z M8,6 V2 H16 V6 M1,11 L12,14 23,11 M12,12 V16"
+                          Stroke="{StaticResource OrderAccentBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                    <TextBlock Text="Lavori" FontSize="22" FontWeight="SemiBold" Margin="10,0,24,0" VerticalAlignment="Center"/>
+                    <RadioButton x:Name="BtnCalendarTab" GroupName="Section" Content="Calendario" Checked="OnSectionChanged" IsChecked="True"/>
+                    <RadioButton x:Name="BtnOrdersTab" GroupName="Section" Content="Ordini" Checked="OnSectionChanged"/>
+                    <RadioButton x:Name="BtnHistoryTab" GroupName="Section" Content="Storico" Checked="OnSectionChanged"/>
+                </WrapPanel>
+            </DockPanel>
         </Border>
-        <Border Grid.Row="1" Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource PrimaryBlueBrush}" BorderThickness="4,0,0,0" Padding="14,10" Margin="10,10,10,0">
+        <Border x:Name="SelectionPanel" Grid.Row="1" Background="White" BorderBrush="{StaticResource OrderAccentBrush}"
+                BorderThickness="3,0,0,0" Padding="12,7,10,4" Margin="12,8,12,0" CornerRadius="4,8,8,4">
             <StackPanel>
-                <TextBlock x:Name="TxtSelectionLabel" Text="LAVORO SELEZIONATO" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,4"/>
-                <TextBlock x:Name="TxtSelectedSite" Text="Seleziona un cantiere" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="TxtSelectedInfo" Text="Scegli un ordine, un preventivo o un intervento: le azioni qui sotto seguono la selezione."
-                           FontSize="13" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,8"/>
+                <DockPanel Margin="0,0,0,7">
+                    <TextBlock x:Name="TxtSelectionLabel" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OrderAccentBrush}"
+                               Margin="0,0,12,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtSelectedInfo" DockPanel.Dock="Right" FontSize="13" Foreground="{StaticResource OrderCaptionBrush}"
+                               MaxWidth="350" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSelectedSite" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
                 <WrapPanel x:Name="ContextToolbar">
-                    <views:QuoteActionsControl x:Name="CommonActions" ShowDetails="False" UseLargeButtons="True" Margin="0,0,8,0"/>
-                    <Button x:Name="BtnPlan" Content="Programma intervento" Background="{StaticResource PrimaryBlueBrush}" Foreground="{StaticResource WhiteBrush}" ToolTip="Programma un nuovo intervento per il cantiere selezionato" Click="OnPlanClick"/>
-                    <Button x:Name="BtnEditEntry" Content="Modifica intervento" Click="OnEditEntryClick"/>
-                    <Button x:Name="BtnMaterials" Content="Dettagli materiali" ToolTip="Modifica fornitore, stato e date dei materiali" Click="OnMaterialsClick"/>
-                    <Button x:Name="BtnCosts" Content="Costi e guadagno" Click="OnCostsClick"/>
-                    <Button x:Name="BtnShowQuote" Content="Vai allo storico" Click="OnShowQuoteClick" Visibility="Collapsed"/>
+                    <views:QuoteActionsControl x:Name="CommonActions" ShowDetails="False" UseLargeButtons="True" Margin="0,0,6,0">
+                        <views:QuoteActionsControl.Resources>
+                            <ResourceDictionary>
+                                <Style TargetType="Button" BasedOn="{StaticResource WorkspaceAction}"/>
+                            </ResourceDictionary>
+                        </views:QuoteActionsControl.Resources>
+                    </views:QuoteActionsControl>
+                    <Button x:Name="BtnPlan" Style="{StaticResource WorkspaceAction}" Content="Programma" ToolTip="Programma un nuovo intervento per il cantiere selezionato" Click="OnPlanClick"/>
+                    <Button x:Name="BtnEditEntry" Style="{StaticResource WorkspaceAction}" Content="Modifica intervento" Click="OnEditEntryClick"
+                            Background="{StaticResource OrderAccentBrush}" BorderBrush="{StaticResource OrderAccentBrush}" Foreground="White"/>
+                    <Button x:Name="BtnMaterials" Style="{StaticResource WorkspaceAction}" Content="Dettagli materiali" ToolTip="Modifica fornitore, stato e date dei materiali" Click="OnMaterialsClick"/>
+                    <Button x:Name="BtnCosts" Style="{StaticResource WorkspaceAction}" Content="Costi e guadagno" Click="OnCostsClick"/>
+                    <Button x:Name="BtnShowQuote" Style="{StaticResource WorkspaceAction}" Content="Vai allo storico" Click="OnShowQuoteClick" Visibility="Collapsed"/>
                 </WrapPanel>
             </StackPanel>
         </Border>
-        <Grid Grid.Row="2" Margin="10">
+        <Grid Grid.Row="2" Margin="10,4,10,2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="CalendarColumn" Width="*" MinWidth="360"/>
                 <ColumnDefinition x:Name="DividerColumn" Width="8"/>
@@ -108,7 +130,7 @@
                 </Grid>
             </Grid>
         </Grid>
-        <TextBlock Grid.Row="3" x:Name="TxtWorkspaceStatus" Margin="18,0,18,10" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
-                   Text="Clic per selezionare · Doppio clic sul calendario per modificare · Chiudi una finestra separata per riagganciarla"/>
+        <TextBlock Grid.Row="3" x:Name="TxtWorkspaceStatus" Margin="16,0,16,6" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource OrderCaptionBrush}"
+                   Text="Seleziona un lavoro per vedere le azioni. Fai doppio clic per aprire i dettagli."/>
     </Grid>
 </Window>

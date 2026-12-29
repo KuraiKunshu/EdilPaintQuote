@@ -114,11 +114,10 @@ public partial class WorkManagementWindow : Window
         string crew = entry == null ? "" : string.Join(", ", entry.Employees.Select(employee =>
             string.IsNullOrWhiteSpace(employee.Abbreviation) ? $"{employee.FirstName} {employee.LastName}".Trim() : employee.Abbreviation));
         TxtSelectedInfo.Text = entry != null ? $"{entry.Date:dd/MM/yyyy} · {entry.TimeDisplay} · {(crew.Length == 0 ? "Squadra da assegnare" : crew)}" :
-            _selection.QuoteNumber.Length > 0 ? $"Ordine {_selection.QuoteNumber}" :
-            "Scegli un riquadro nel calendario o negli ordini per vedere qui i comandi del lavoro.";
-        TxtSelectionLabel.Text = entry != null ? "INTERVENTO SELEZIONATO" : "ORDINE SELEZIONATO";
-        TxtSelectionLabel.Visibility = entry != null || _selection.QuoteNumber.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ContextToolbar.Visibility = entry != null || _selection.QuoteNumber.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _selection.QuoteNumber.Length > 0 ? $"Ordine {_selection.QuoteNumber}" : "";
+        TxtSelectedInfo.ToolTip = TxtSelectedInfo.Text;
+        TxtSelectionLabel.Text = entry?.Kind == WorkScheduleEntryKind.Absence ? "ASSENZA" : entry != null ? "INTERVENTO" : "ORDINE";
+        SelectionPanel.Visibility = entry != null || _selection.QuoteNumber.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         CommonActions.QuoteNumber = _selection.QuoteNumber;
         CommonActions.ScheduleEntry = entry;
         CommonActions.CanComplete = _calendar.IsCurrent;

@@ -37,6 +37,10 @@ public partial class WorkScheduleView : UserControl, IDisposable
     public static readonly DependencyProperty InlineActionsVisibilityProperty = DependencyProperty.Register(
         nameof(InlineActionsVisibility), typeof(Visibility), typeof(WorkScheduleView), new PropertyMetadata(Visibility.Visible));
     public Visibility InlineActionsVisibility { get => (Visibility)GetValue(InlineActionsVisibilityProperty); set => SetValue(InlineActionsVisibilityProperty, value); }
+    public static readonly DependencyProperty CompactAgendaProperty = DependencyProperty.Register(
+        nameof(CompactAgenda), typeof(bool), typeof(WorkScheduleView), new PropertyMetadata(false));
+    public bool CompactAgenda { get => (bool)GetValue(CompactAgendaProperty); private set => SetValue(CompactAgendaProperty, value); }
+
     private string _selectedQuoteNumber = "";
     public bool CanClose => !_editorOpen && !DocumentsBusy;
     public IReadOnlyList<WorkScheduleEntry> Entries => _snapshot.Entries;
@@ -52,6 +56,12 @@ public partial class WorkScheduleView : UserControl, IDisposable
         _refreshTimer.Tick += OnTimerTick;
         Loaded += OnLoaded;
         ((FrameworkElement)Content).SizeChanged += OnContentSizeChanged;
+        CalendarBody.SizeChanged += (_, e) =>
+        {
+            CompactAgenda = e.NewSize.Width < 680;
+            // Keep the schedule reachable if filters and connection or conflict notices stack up.
+            CalendarExtras.MaxHeight = e.NewSize.Height * 0.4;
+        };
         UpdateWeekLabel();
     }
 
@@ -158,13 +168,14 @@ public partial class WorkScheduleView : UserControl, IDisposable
         if (absences > 0) summary.Add($"{absences} {(absences == 1 ? "assenza" : "assenze")}");
         TxtCalendarSummary.Text = string.Join(" · ", summary);
         bool filtered = !string.IsNullOrWhiteSpace(search) || employeeId.HasValue || filter != WorkScheduleViewFilterKind.All || ChkShowInactive.IsChecked == true;
-        CalendarFiltersExpander.Header = filtered ? "Filtri calendario · attivi" : "Cerca e filtra interventi";
+        TxtFilters.Text = filtered ? "Filtri attivi" : "Filtri";
         if (!string.IsNullOrWhiteSpace(search) || employeeId.HasValue || filter != WorkScheduleViewFilterKind.All)
             TxtCalendarSummary.Text = $"Risultati dei filtri: {visibleEntries.Count} attività · " + TxtCalendarSummary.Text;
         var cards = visibleEntries.OrderBy(entry => entry.StartMinutes)
             .ThenBy(entry => entry.Title, StringComparer.CurrentCultureIgnoreCase)
             .Select(entry => new WorkScheduleCard(entry, snapshot.Settings.UseEmployeeAbbreviations, this,
-                conflictsByEntry.GetValueOrDefault(entry.Id, string.Empty), snapshot.IsCurrent, entry.QuoteNumber == _selectedQuoteNumber))
+                conflictsByEntry.GetValueOrDefault(entry.Id, string.Empty), snapshot.IsCurrent,
+                _selectedQuoteNumber.Length > 0 && entry.QuoteNumber == _selectedQuoteNumber))
             .ToList();
         var days = Enumerable.Range(0, 7).Select(offset =>
         {
@@ -179,7 +190,8 @@ public partial class WorkScheduleView : UserControl, IDisposable
                 Entries = entries,
                 Groups = BuildGroups(date, entries),
                 CountLabel = DayCountLabel(entries),
-                Background = (Brush)FindResource(date == DateTime.Today ? "SelectedTabBrush" : "SectionPanelBackgroundBrush"),
+                Background = (Brush)FindResource(date == DateTime.Today ? "TodayBrush" : "DayPanelBrush"),
+                DateBrush = (Brush)FindResource(date == DateTime.Today ? "OrderAccentBrush" : "DefaultTextBrush"),
                 CanEdit = snapshot.IsCurrent,
                 EmptyVisibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed
             };
@@ -330,6 +342,9 @@ public partial class WorkScheduleView : UserControl, IDisposable
     private void ApplyResponsiveLayout()
     {
         var body = (FrameworkElement)Content;
+        bool wrapActions = body.ActualWidth < (_embedded ? 720 : 960);
+        Grid.SetColumn(CalendarActions, wrapActions ? 0 : 1);
+        Grid.SetRow(CalendarActions, wrapActions ? 1 : 0);
         bool compact = body.ActualWidth < 1100 || body.ActualHeight < 700;
         if (_compactLayout == compact || DocumentsBusy) return;
         _compactLayout = compact;
@@ -387,7 +402,10 @@ public partial class WorkScheduleView : UserControl, IDisposable
 
     private void UpdateWeekLabel()
     {
-        TxtWeek.Text = $"{_weekStart:dd/MM} – {_weekStart.AddDays(6):dd/MM/yyyy}";
+        var end = _weekStart.AddDays(6);
+        var culture = CultureInfo.GetCultureInfo("it-IT");
+        string start = _weekStart.ToString(_weekStart.Month == end.Month ? "%d" : "d MMM", culture);
+        TxtWeek.Text = $"{start} – {end.ToString("d MMM yyyy", culture)}";
         _updatingCalendarDate = true;
         try { CalendarDate.SelectedDate = _weekStart; }
         finally { _updatingCalendarDate = false; }
@@ -540,7 +558,7 @@ public partial class WorkScheduleView : UserControl, IDisposable
         CmbEmployeeFilter.IsEnabled = !busy;
         CmbActivityFilter.IsEnabled = !busy;
         BtnClearFilters.IsEnabled = !busy;
-        CalendarFiltersExpander.IsEnabled = !busy;
+        BtnFilters.IsEnabled = !busy;
         BtnAgendaView.IsEnabled = BtnWeekView.IsEnabled = !busy;
         ChkGroupByCrew.IsEnabled = !busy;
         UpdateNewButton();
@@ -584,6 +602,7 @@ public partial class WorkScheduleView : UserControl, IDisposable
         public List<WorkScheduleCard> Entries { get; init; } = [];
         public IReadOnlyList<WorkScheduleDayGroup> Groups { get; init; } = [];
         public Brush Background { get; init; } = Brushes.White;
+        public Brush DateBrush { get; init; } = Brushes.Black;
         public bool CanEdit { get; init; }
         public Visibility EmptyVisibility { get; init; }
     }
@@ -600,21 +619,22 @@ public partial class WorkScheduleView : UserControl, IDisposable
 
     private sealed class WorkScheduleCard : INotifyPropertyChanged
     {
-        private readonly Brush _normalBorder, _selectedBorder;
+        public bool IsSelected { get; private set; }
         public event PropertyChangedEventHandler? PropertyChanged;
         public void SetSelected(bool selected)
         {
-            BorderBrush = selected ? _selectedBorder : _normalBorder;
-            PropertyChanged?.Invoke(this, new(nameof(BorderBrush)));
+            if (IsSelected == selected) return;
+            IsSelected = selected;
+            PropertyChanged?.Invoke(this, new(nameof(IsSelected)));
         }
         public WorkScheduleEntry Entry { get; }
+        public string Heading { get; }
         public string Subtitle { get; }
+        public Brush StatusBrush { get; }
         public string Crew { get; }
         public string Status { get; }
         public string NotesPreview => Entry.Notes;
         public Visibility NotesVisibility => string.IsNullOrWhiteSpace(Entry.Notes) ? Visibility.Collapsed : Visibility.Visible;
-        public Brush Background { get; }
-        public Brush BorderBrush { get; private set; }
         public string ConflictText { get; }
         public Visibility ConflictVisibility => string.IsNullOrWhiteSpace(ConflictText) ? Visibility.Collapsed : Visibility.Visible;
         public string MaterialWarning { get; }
@@ -628,17 +648,17 @@ public partial class WorkScheduleView : UserControl, IDisposable
             CanComplete = canComplete;
             Entry = entry;
             ConflictText = conflictText;
-            _normalBorder = (Brush)resources.FindResource(string.IsNullOrWhiteSpace(conflictText) ? "SubtleBorderBrush" : "DangerSoftTextBrush");
-            _selectedBorder = (Brush)resources.FindResource(string.IsNullOrWhiteSpace(conflictText) ? "PrimaryBlueBrush" : "DangerSoftTextBrush");
-            BorderBrush = selected ? _selectedBorder : _normalBorder;
-            Subtitle = entry.Kind == WorkScheduleEntryKind.Absence ? "Indisponibilità squadra" :
-                $"Ordine {entry.QuoteNumber}";
+            IsSelected = selected;
+            bool absence = entry.Kind == WorkScheduleEntryKind.Absence;
+            bool finished = entry.Status == WorkScheduleEntryStatus.Completed;
+            Heading = absence ? entry.AbsenceReason : string.IsNullOrWhiteSpace(entry.CustomerName) ? "Cliente non indicato" : entry.CustomerName;
+            Subtitle = absence ? "" : $"Ordine {entry.QuoteNumber}";
             Crew = entry.Employees.Count == 0 ? "Squadra da assegnare" : string.Join(" · ", entry.Employees.Select(employee =>
                 abbreviations && !string.IsNullOrWhiteSpace(employee.Abbreviation) ? employee.Abbreviation :
                     $"{employee.FirstName} {employee.LastName}".Trim()));
-            Status = entry.Kind == WorkScheduleEntryKind.Absence ? "Assenza" : entry.Status == WorkScheduleEntryStatus.Completed ? "Intervento finito" : "Programmato";
-            Background = (Brush)resources.FindResource(entry.Kind == WorkScheduleEntryKind.Absence ? "DangerSoftBackgroundBrush" :
-                entry.Status == WorkScheduleEntryStatus.Completed ? "StatusConfermatoBrush" : "WhiteBrush");
+            Status = absence ? "Assenza" : finished ? "Finito" : "Programmato";
+            StatusBrush = (Brush)resources.FindResource(absence ? "AbsenceBrush" : finished ? "FinishedBrush" :
+                entry.EmployeeIds.Count == 0 ? "UnstaffedBrush" : "PlannedBrush");
             MaterialWarning = entry.ExpectedDeliveryDate?.Date > entry.Date.Date
                 ? $"Materiali previsti il {entry.ExpectedDeliveryDate:dd/MM}" : $"Materiali: {entry.MaterialStatus}";
         }
