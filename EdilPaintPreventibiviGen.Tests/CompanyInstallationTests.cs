@@ -35,7 +35,17 @@ public sealed class CompanyInstallationTests : IDisposable
             Assert.Equal(string.Empty, config["Database:" + field]);
         Assert.Equal(string.Empty, config["Mail:Password"]);
         Assert.Equal(string.Empty, config["Mail:SenderEmail"]);
-        Assert.DoesNotContain("EdilPaint", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+
+        // Windows can supply a company name in both the computer name and the user's profile path.
+        Assert.Equal(Environment.MachineName, config["App:DeviceName"]);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "PreventiviAzienda", CompanyInstallationService.ProfileId ?? "NuovaAzienda"), config["PdfStorage:RootPath"]);
+        foreach (var (key, value) in config.AsEnumerable())
+        {
+            Assert.DoesNotContain("EdilPaint", key, StringComparison.OrdinalIgnoreCase);
+            if (value != null && key is not ("App:DeviceName" or "PdfStorage:RootPath"))
+                Assert.DoesNotContain("EdilPaint", value, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
